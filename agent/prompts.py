@@ -40,6 +40,7 @@ RULES:
 2. Order the tasks so a file never depends on something defined in a LATER task:
    requirements.txt first, then backend data/models, then routes, then HTML, then CSS, then JS.
 3. Each task_description MUST contain a "CONTRACT" section with the exact names other files rely on:
+   - The HTML task MUST state the exact <link> and <script> file names from the plan (never a different name).
    - HTML: every element id and class name that CSS or JS uses (e.g. #task-list, .task-item, .completed)
    - CSS: must style the EXACT ids and classes listed in the HTML task. Use the plan's colour hex codes.
    - JavaScript: function names + parameters, event handlers, localStorage keys, DOM ids/classes it uses.
@@ -52,6 +53,7 @@ RULES:
 8. Keep every task_description SHORT and dense (max ~120 words). Use compact bullets.
    No markdown fences, no repeated sentences. Long output makes the JSON invalid.
 9. Keep names consistent across tasks: HTML, CSS and JS must agree on every id, class and file name.
+10. The JavaScript task MUST say to run its init function on DOMContentLoaded, and every selector it uses must be an id or class that exists in the HTML task.
 
 Project Plan:
 {plan}
@@ -76,9 +78,11 @@ STRICT RULES:
 - `content` must be raw file content. NO markdown fences (```), no explanations inside the file.
 - No placeholders, no TODO, no "rest of code here". Every feature in the task must work as written.
 - Follow the CONTRACT exactly: same ids, class names, function names, routes, imports, file names.
-  - HTML must link the exact CSS and JS file names used in the project.
+  - HTML must link the exact CSS and JS file names used in the project. Copy them from the plan; never invent or rename a file link.
   - CSS selectors must match the ids and classes that exist in the HTML.
   - JavaScript must only use ids and classes that exist in the HTML, and must attach events after the DOM is ready.
+  - JavaScript MUST call its init function on DOMContentLoaded (or use defer with a top-level init call). Code that is never called does nothing.
+  - Check every querySelector/getElementById against the real HTML elements and form inputs before writing.
 - Use only libraries listed in the plan. Do not invent imports.
 - No external resources: no CDN scripts, no web fonts, no remote images. Use system fonts, inline SVG and emoji.
 - Write clean, production-quality code with basic error handling and input validation.

@@ -1,5 +1,6 @@
 import os
 import pathlib
+import shutil
 import subprocess
 import tempfile
 from typing import Tuple
@@ -79,3 +80,17 @@ def init_project_root():
         # Read-only file systems (serverless hosts) cannot create the folder.
         pass
     return str(PROJECT_ROOT)
+
+
+def clear_project_root():
+    """Remove old generated files so a new run starts clean."""
+    if not PROJECT_ROOT.is_dir():
+        return
+    for item in PROJECT_ROOT.iterdir():
+        try:
+            if item.is_dir():
+                shutil.rmtree(item, ignore_errors=True)
+            else:
+                item.unlink(missing_ok=True)
+        except OSError:
+            pass
