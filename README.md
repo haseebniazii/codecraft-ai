@@ -8,6 +8,7 @@
 
 A full-stack AI web application that turns a plain-language idea into a working project with HTML, CSS and JavaScript files.
 
+[![Live App](https://img.shields.io/badge/Live_App-Visit_CodeCraft_AI-7C5CFF?style=for-the-badge&logo=vercel&logoColor=white)](https://codecraft-ai-khaki.vercel.app/)
 [![GitHub](https://img.shields.io/badge/GitHub-Source_Code-181717?style=for-the-badge&logo=github)](https://github.com/haseebniazii/codecraft-ai)
 
 <br />
@@ -19,11 +20,19 @@ A full-stack AI web application that turns a plain-language idea into a working 
 ![JavaScript](https://img.shields.io/badge/JavaScript-Vanilla-F7DF1E?logo=javascript&logoColor=black)
 ![HTML5](https://img.shields.io/badge/HTML5-Frontend-E34F26?logo=html5&logoColor=white)
 ![CSS3](https://img.shields.io/badge/CSS3-Responsive_UI-1572B6?logo=css3&logoColor=white)
+![Vercel](https://img.shields.io/badge/Vercel-Live_Demo-000000?logo=vercel&logoColor=white)
 ![License: MIT](https://img.shields.io/badge/License-MIT-green)
 
 </div>
 
 ---
+
+## 🌐 Live Website
+
+**Website:** https://codecraft-ai-khaki.vercel.app/  
+**GitHub repository:** https://github.com/haseebniazii/codecraft-ai
+
+> **Important:** The Vercel website shows the CodeCraft AI interface. On Vercel, the Generate button will not finish a build, because serverless functions time out and cannot keep files during a request. To generate projects, run the app on a long-running host with a writable disk (see [Deployment](#-deployment)).
 
 ## 📌 About the Project
 
@@ -102,7 +111,8 @@ Prompts are kept short and strict, so the JSON output stays valid. For a simple 
 | Frontend | HTML5, CSS3, Vanilla JavaScript |
 | Backend | Python, FastAPI, Pydantic, Uvicorn |
 | AI agents | LangGraph, LangChain, langchain-groq, Groq API |
-| Deployment | Any long-running Python host (for example Render) |
+| Live demo | Vercel (website interface) |
+| Full app hosting | Any long-running Python host with a writable disk (for example Render) |
 | Version control | Git and GitHub |
 
 No React, Node.js build step or frontend framework is required.
@@ -260,13 +270,20 @@ Job status values: `queued`, `running`, `done`, `failed`.
 
 ## ☁️ Deployment
 
-This app needs a **long-running server** with a writable disk:
+### Vercel (live website)
+
+The public website is hosted on Vercel: https://codecraft-ai-khaki.vercel.app/
+
+Add the environment variable `GROQ_API_KEY` in the Vercel project settings for both Production and Preview, then redeploy.
+
+Vercel is good for the interface only. A full generation needs a **long-running server** with a writable disk:
 
 - One generation can take 30–120 seconds.
 - The agent writes files into `generated_project/` at runtime.
 - Jobs are stored in server memory.
+- Vercel serverless functions stop after the response and cannot keep files during a request.
 
-**Render.com (recommended):**
+### Render.com (full app, recommended for Generate)
 
 1. Push the project to GitHub.
 2. On Render, choose **New → Web Service** and select the repository.
@@ -276,15 +293,16 @@ This app needs a **long-running server** with a writable disk:
 6. Add the environment variable `GROQ_API_KEY` with your key.
 7. Deploy.
 
-> **Note:** Vercel is not suitable for this project. Serverless functions time out quickly and cannot write to the project folder during a request.
+When the Render URL is ready, add it to the top of this README as the live app link.
 
 ## 🧪 Testing and Troubleshooting
 
 | Issue | What to check |
 | --- | --- |
-| `GROQ_API_KEY` error | Confirm the `.env` file is in the project root and has a valid key. |
+| `GROQ_API_KEY` error | Add `GROQ_API_KEY` in the host's environment variables, or in `.env` locally. |
 | HTTP `429` rate limit | Groq free tier allows 8000 tokens per minute. The agent waits and retries automatically. |
 | HTTP `409` | A job is already running. Wait for it to finish. |
+| HTTP `500` on Vercel | Make sure the latest code is deployed and `GROQ_API_KEY` is set for Production. |
 | Job says `failed` | Open the chat error text. It shows the exact exception message. |
 | Preview is blank | Click **Refresh**, and make sure the generated project has an `index.html`. |
 | Old files in preview | Delete the extra files in `generated_project/` and generate again. |
@@ -300,6 +318,7 @@ This app needs a **long-running server** with a writable disk:
 - Designing a FastAPI backend with background jobs and polling.
 - Building a single-page chat UI with vanilla JavaScript.
 - Creating a live in-browser preview and a ZIP download in plain JavaScript.
+- Deploying a web app and debugging serverless limits.
 
 ## 🚀 Future Improvements
 
@@ -334,4 +353,6 @@ Released under the **MIT License**. See the `LICENSE` file for details.
   <sub>Built with Python, FastAPI, LangGraph, Groq, HTML, CSS, and JavaScript.</sub>
   <br /><br />
   ⭐ If this project is useful, consider starring the repository.
+  <br /><br />
+  <a href="https://codecraft-ai-khaki.vercel.app/">🌐 Visit CodeCraft AI</a>
 </div>
