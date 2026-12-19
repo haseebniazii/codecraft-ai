@@ -1,10 +1,25 @@
+import os
 import pathlib
 import subprocess
+import tempfile
 from typing import Tuple
 
 from langchain_core.tools import tool
 
-PROJECT_ROOT = pathlib.Path.cwd() / "generated_project"
+BASE_DIR = pathlib.Path(__file__).resolve().parent.parent
+
+
+def _default_project_root() -> pathlib.Path:
+    """Pick the output folder. Use a temp folder on read-only hosts like Vercel."""
+    custom = os.environ.get("CODECRAFT_OUTPUT_DIR")
+    if custom:
+        return pathlib.Path(custom).expanduser().resolve()
+    if os.environ.get("VERCEL"):
+        return pathlib.Path(tempfile.gettempdir()) / "generated_project"
+    return BASE_DIR / "generated_project"
+
+
+PROJECT_ROOT = _default_project_root()
 
 
 def safe_path_for_project(path: str) -> pathlib.Path:
@@ -58,5 +73,9 @@ def run_cmd(cmd: str, cwd: str = None, timeout: int = 30) -> Tuple[int, str, str
 
 
 def init_project_root():
-    PROJECT_ROOT.mkdir(parents=True, exist_ok=True)
+    try:
+        PROJECT_ROOT.mkdir(parents=True, exist_ok=True)
+    except OSError:
+        # Read-only file systems (serverless hosts) cannot create the folder.
+        pass
     return str(PROJECT_ROOT)
