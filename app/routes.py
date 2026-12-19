@@ -5,7 +5,7 @@ import uuid
 from fastapi import APIRouter, BackgroundTasks, HTTPException
 
 from agent.graph import agent
-from agent.tools import PROJECT_ROOT, init_project_root, safe_path_for_project
+from agent.tools import PROJECT_ROOT, clear_project_root, init_project_root, safe_path_for_project
 from app.schemas import (
     FileContent,
     GenerateRequest,
@@ -55,6 +55,7 @@ def run_job(job_id: str, req: GenerateRequest) -> None:
     try:
         job.status = JobStatus.running
         init_project_root()
+        clear_project_root()
         result = agent.invoke(
             {"user_prompt": req.prompt},
             {"recursion_limit": req.recursion_limit},
