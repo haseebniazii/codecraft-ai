@@ -6,30 +6,29 @@ const promptInput = $("prompt");
 const charCount = $("charCount");
 const sendBtn = $("sendBtn");
 const sendBtnText = $("sendBtnText");
-const suggestions = $("suggestions");
-
-const stageBody = $("stageBody");
-const tabCode = $("tabCode");
-const tabSplit = $("tabSplit");
-const tabPreview = $("tabPreview");
-const refreshBtn = $("refreshBtn");
-const downloadZipBtn = $("downloadZipBtn");
-
-const fileChips = $("fileChips");
-const codePath = $("codePath");
-const codeView = $("codeView");
-const copyBtn = $("copyBtn");
-const downloadFileBtn = $("downloadFileBtn");
-const previewFrame = $("previewFrame");
-const previewUrl = $("previewUrl");
-const openPreviewBtn = $("openPreviewBtn");
+const newChatBtn = $("newChatBtn");
 const toast = $("toast");
 
 let pollTimer = null;
 let busy = false;
-let knownFiles = [];
-let selectedFile = null;
-let fileCache = new Map();
+
+const WELCOME_HTML = `
+  <div class="msg assistant">
+    <div class="avatar" aria-hidden="true">
+      <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M12 3v3M12 18v3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M3 12h3M18 12h3M4.9 19.1 7 17M17 7l2.1-2.1" />
+      </svg>
+    </div>
+    <div class="bubble">
+      <p>Hi! I am CodeCraft AI. Tell me what to build and I will write the code for you. Try one of these:</p>
+      <div class="suggestions" id="suggestions">
+        <button type="button" class="chip" data-prompt="Build a colorful modern todo app in HTML, CSS and JavaScript">Colorful todo app</button>
+        <button type="button" class="chip" data-prompt="Build a simple calculator app in HTML, CSS and JavaScript">Calculator</button>
+        <button type="button" class="chip" data-prompt="Build a modern landing page for a coffee shop in HTML and CSS">Coffee shop landing page</button>
+        <button type="button" class="chip" data-prompt="Build a memory card matching game in HTML, CSS and JavaScript">Memory card game</button>
+      </div>
+    </div>
+  </div>`;
 
 function showToast(message) {
   toast.textContent = message;
@@ -55,6 +54,8 @@ function setBusy(value) {
 function scrollChat() {
   chatFeed.scrollTop = chatFeed.scrollHeight;
 }
+
+/* ---------- Messages ---------- */
 
 function addUserMessage(text) {
   const el = document.createElement("div");
@@ -91,14 +92,6 @@ function addAssistantMessage(initialStatus) {
       bubble.innerHTML = `<div class="msg-status"><span class="spinner"></span><span class="status-text">${escapeHtml(text)}</span></div>`;
       scrollChat();
     },
-    setDone(title, files) {
-      const tags = files.map((f) => `<span class="file-tag">${escapeHtml(f)}</span>`).join("");
-      bubble.innerHTML = `
-        <p>${escapeHtml(title)}</p>
-        <p>Your project is ready. Open the files on the right, check the live preview, and download what you need.</p>
-        <div class="files-done">${tags}</div>`;
-      scrollChat();
-    },
     setError(text) {
       bubble.classList.add("error");
       bubble.innerHTML = `
@@ -106,10 +99,16 @@ function addAssistantMessage(initialStatus) {
         <p class="err-text">${escapeHtml(text)}</p>`;
       scrollChat();
     },
+    setProject(project) {
+      bubble.classList.remove("error");
+      bubble.innerHTML = "";
+      bubble.appendChild(buildProjectCard(project));
+      scrollChat();
+    },
   };
 }
 
-/* ---------- Files & code ---------- */
+/* ---------- Project card (code + actions inside chat) ---------- */
 
 function fileColor(name) {
   const ext = name.split(".").pop().toLowerCase();
@@ -126,96 +125,153 @@ function fileIcon(name) {
   </svg>`;
 }
 
-function renderFileChips(files) {
-  knownFiles = files;
-  downloadZipBtn.disabled = files.length === 0;
+function buildProjectCard(project) {
+  const { title, prompt, files, contents } = project;
+  const card = document.createElement("div");
+  card.className = "project-card";
+
+  const head = document.createElement("div");
+  head.className = "project-head";
+  head.innerHTML = `
+    <div>
+      <p class="project-title">${escapeHtml(title)}</p>
+      <p class="project-sub">${files.length} file${files.length === 1 ? "" : "s"} generated for "${escapeHtml(prompt)}"</p>
+    </div>
+    <a class="live-link" href="/preview/?t=${Date.now()}" target="_blank" rel="noopener">
+      <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7z" /><circle cx="12" cy="12" r="3" />
+      </svg>
+      <span>Live preview</span>
+    </a>`;
+  card.appendChild(head);
 
   if (!files.length) {
-    fileChips.innerHTML = `<span class="empty-chip">No files yet</span>`;
-    return;
+    const empty = document.createElement("p");
+    empty.className = "project-sub";
+    empty.textContent = "No files were returned.";
+    card.appendChild(empty);
+    return card;
   }
 
-  fileChips.innerHTML = files
-    .map(
-      (file) => `
-      <button type="button" role="tab" class="file-chip ${file === selectedFile ? "active" : ""}" data-file="${escapeHtml(file)}" title="${escapeHtml(file)}">
-        ${fileIcon(file)}<span>${escapeHtml(file)}</span>
-      </button>`
-    )
-    .join("");
+  let selected = files.find((f) => /^index\.html?$/i.test(f)) || files[0];
+
+  const box = document.createElement("div");
+  box.className = "code-box";
+
+  const tabs = document.createElement("div");
+  tabs.className = "file-tabs";
+  tabs.setAttribute("role", "tablist");
+
+  const toolbar = document.createElement("div");
+  toolbar.className = "code-toolbar";
+  toolbar.innerHTML = `
+    <span class="code-path"></span>
+    <div class="toolbar-actions">
+      <button class="btn btn-sm" type="button" data-act="copy">Copy</button>
+      <button class="btn btn-sm" type="button" data-act="download">
+        <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M12 3v12" /><path d="m7 10 5 5 5-5" /><path d="M4 21h16" />
+        </svg>
+        <span>Download file</span>
+      </button>
+    </div>`;
+
+  const pre = document.createElement("pre");
+  pre.className = "code-view";
+  const codeEl = document.createElement("code");
+  pre.appendChild(codeEl);
+
+  const actions = document.createElement("div");
+  actions.className = "card-actions";
+  actions.innerHTML = `
+    <button class="btn btn-sm" type="button" data-act="zip">
+      <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M12 3v12" /><path d="m7 10 5 5 5-5" /><path d="M4 21h16" />
+      </svg>
+      <span>Download ZIP</span>
+    </button>`;
+
+  box.append(tabs, toolbar, pre, actions);
+  card.appendChild(box);
+
+  const pathLabel = toolbar.querySelector(".code-path");
+  const copyBtn = toolbar.querySelector('[data-act="copy"]');
+  const downloadBtn = toolbar.querySelector('[data-act="download"]');
+  const zipBtn = actions.querySelector('[data-act="zip"]');
+
+  function renderTabs() {
+    tabs.innerHTML = "";
+    files.forEach((file) => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "file-tab" + (file === selected ? " active" : "");
+      btn.setAttribute("role", "tab");
+      btn.setAttribute("aria-selected", String(file === selected));
+      btn.dataset.file = file;
+      btn.innerHTML = `${fileIcon(file)}<span>${escapeHtml(file)}</span>`;
+      btn.addEventListener("click", () => {
+        selected = file;
+        renderTabs();
+        renderCode();
+      });
+      tabs.appendChild(btn);
+    });
+  }
+
+  function renderCode() {
+    pathLabel.textContent = selected;
+    codeEl.textContent = contents.get(selected) ?? "";
+    pre.scrollTop = 0;
+    pre.scrollLeft = 0;
+  }
+
+  copyBtn.addEventListener("click", async () => {
+    try {
+      await navigator.clipboard.writeText(contents.get(selected) ?? "");
+      showToast("Copied to clipboard.");
+    } catch {
+      showToast("Copy failed.");
+    }
+  });
+
+  downloadBtn.addEventListener("click", () => {
+    const content = contents.get(selected) ?? "";
+    const name = selected.split("/").pop();
+    saveBlob(new Blob([content], { type: mimeFor(selected) }), name);
+    showToast(`Downloaded ${name}`);
+  });
+
+  zipBtn.addEventListener("click", () => {
+    zipBtn.disabled = true;
+    try {
+      const entries = files.map((f) => ({ name: f, data: contents.get(f) ?? "" }));
+      saveBlob(buildZip(entries), "codecraft-project.zip");
+      showToast("Downloaded project ZIP.");
+    } finally {
+      zipBtn.disabled = false;
+    }
+  });
+
+  renderTabs();
+  renderCode();
+  return card;
 }
+
+/* ---------- Files from server ---------- */
 
 async function fetchFileContent(path) {
   const res = await fetch(`/api/files/${path.split("/").map(encodeURIComponent).join("/")}`);
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(data.detail || `Could not load ${path}`);
-  fileCache.set(path, data.content);
   return data.content;
 }
 
-async function openFile(path) {
-  selectedFile = path;
-  renderFileChips(knownFiles);
-  codePath.textContent = path;
-  downloadFileBtn.disabled = false;
-
-  try {
-    const content = await fetchFileContent(path);
-    if (selectedFile !== path) return;
-    codeView.textContent = content;
-    previewUrl.textContent = `/preview/${path}`;
-  } catch (e) {
-    codeView.textContent = `Error: ${e.message}`;
+async function loadProjectContents(files) {
+  const contents = new Map();
+  for (const file of files) {
+    contents.set(file, await fetchFileContent(file));
   }
-}
-
-function pickDefaultFile(files) {
-  return files.find((f) => /^index\.html?$/i.test(f)) || files.find((f) => /\.html?$/i.test(f)) || files[0] || null;
-}
-
-async function loadFiles(autoSelect = true) {
-  try {
-    const res = await fetch("/api/files");
-    if (!res.ok) return knownFiles;
-    const files = await res.json();
-
-    // Clear cached content when files change, so new writes show up.
-    if (JSON.stringify(files) !== JSON.stringify(knownFiles)) {
-      fileCache.clear();
-    }
-    renderFileChips(files);
-
-    if (autoSelect) {
-      if (!selectedFile || !files.includes(selectedFile)) {
-        const next = pickDefaultFile(files);
-        if (next) await openFile(next);
-      } else if (fileCache.has(selectedFile)) {
-        await openFile(selectedFile);
-      }
-    }
-    return files;
-  } catch {
-    return knownFiles;
-  }
-}
-
-function setView(view) {
-  if (window.innerWidth <= 1000 && view === "split") view = "preview";
-  stageBody.dataset.view = view;
-  [tabCode, tabSplit, tabPreview].forEach((tab) => {
-    const active = tab.dataset.view === view;
-    tab.classList.toggle("active", active);
-    tab.setAttribute("aria-selected", String(active));
-  });
-  try {
-    localStorage.setItem("codecraft_view", view);
-  } catch {
-    // Storage can be blocked; ignore.
-  }
-}
-
-function reloadPreview(bustCache = true) {
-  previewFrame.src = bustCache ? `/preview/?t=${Date.now()}` : "/preview/";
+  return contents;
 }
 
 /* ---------- Job polling ---------- */
@@ -238,7 +294,7 @@ function stopPolling() {
   }
 }
 
-async function pollJob(jobId, assistantMsg) {
+async function pollJob(jobId, prompt, assistantMsg) {
   try {
     const res = await fetch(`/api/jobs/${jobId}`);
     if (res.status === 404) {
@@ -253,9 +309,23 @@ async function pollJob(jobId, assistantMsg) {
 
     if (job.status === "done") {
       stopPolling();
-      const files = await loadFiles(true);
-      assistantMsg.setDone(`Done! I built "${job.name || job.prompt}" with ${files.length} file${files.length === 1 ? "" : "s"}.`, files);
-      reloadPreview();
+      try {
+        let files = Array.isArray(job.files) ? job.files : [];
+        if (!files.length) {
+          const listRes = await fetch("/api/files");
+          if (listRes.ok) files = await listRes.json();
+        }
+        const contents = await loadProjectContents(files);
+        const name = job.name || "Your project";
+        assistantMsg.setProject({
+          title: `Done! I built "${name}" with ${files.length} file${files.length === 1 ? "" : "s"}.`,
+          prompt,
+          files,
+          contents,
+        });
+      } catch (e) {
+        assistantMsg.setError(e.message || "Could not load the generated files.");
+      }
       setBusy(false);
       showToast("Project ready.");
       return;
@@ -269,30 +339,15 @@ async function pollJob(jobId, assistantMsg) {
     }
 
     assistantMsg.setStatus(statusFor(job));
-
-    if (Array.isArray(job.files)) {
-      const changed = JSON.stringify(job.files) !== JSON.stringify(knownFiles);
-      if (changed) {
-        fileCache.clear();
-        renderFileChips(job.files);
-        if (selectedFile && job.files.includes(selectedFile)) {
-          openFile(selectedFile);
-        } else {
-          const next = pickDefaultFile(job.files);
-          if (next) openFile(next);
-        }
-        reloadPreview();
-      }
-    }
   } catch {
     // Network hiccup: keep polling.
   }
 }
 
-function startPolling(jobId, assistantMsg) {
+function startPolling(jobId, prompt, assistantMsg) {
   stopPolling();
-  pollTimer = setInterval(() => pollJob(jobId, assistantMsg), 2000);
-  pollJob(jobId, assistantMsg);
+  pollTimer = setInterval(() => pollJob(jobId, prompt, assistantMsg), 2000);
+  pollJob(jobId, prompt, assistantMsg);
 }
 
 /* ---------- Generate ---------- */
@@ -328,7 +383,7 @@ async function submitPrompt(text) {
     }
 
     assistantMsg.setStatus("Starting the agent...");
-    startPolling(data.job_id, assistantMsg);
+    startPolling(data.job_id, prompt, assistantMsg);
   } catch {
     setBusy(false);
     assistantMsg.setError("Cannot reach the server. Check that it is running, then try again.");
@@ -363,18 +418,6 @@ function saveBlob(blob, filename) {
   a.click();
   a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
-}
-
-async function downloadFile() {
-  if (!selectedFile) return;
-  try {
-    const content = await fetchFileContent(selectedFile);
-    const name = selectedFile.split("/").pop();
-    saveBlob(new Blob([content], { type: mimeFor(selectedFile) }), name);
-    showToast(`Downloaded ${name}`);
-  } catch (e) {
-    showToast(`Download failed: ${e.message}`);
-  }
 }
 
 /* Minimal ZIP builder (store only, no compression). */
@@ -415,8 +458,8 @@ function buildZip(entries) {
     const local = new DataView(new ArrayBuffer(30));
     local.setUint32(0, 0x04034b50, true);
     local.setUint16(4, 20, true);
-    local.setUint16(6, 0x0800, true); // UTF-8 file names
-    local.setUint16(8, 0, true); // store
+    local.setUint16(6, 0x0800, true);
+    local.setUint16(8, 0, true);
     local.setUint16(10, time, true);
     local.setUint16(12, day, true);
     local.setUint32(14, crc, true);
@@ -466,23 +509,6 @@ function buildZip(entries) {
   });
 }
 
-async function downloadZip() {
-  if (!knownFiles.length) return;
-  downloadZipBtn.disabled = true;
-  try {
-    const entries = [];
-    for (const file of knownFiles) {
-      entries.push({ name: file, data: await fetchFileContent(file) });
-    }
-    saveBlob(buildZip(entries), "codecraft-project.zip");
-    showToast("Downloaded project ZIP.");
-  } catch (e) {
-    showToast(`ZIP failed: ${e.message}`);
-  } finally {
-    downloadZipBtn.disabled = knownFiles.length === 0;
-  }
-}
-
 /* ---------- Events ---------- */
 
 function updateCharCount() {
@@ -492,6 +518,20 @@ function updateCharCount() {
 function autoGrow() {
   promptInput.style.height = "auto";
   promptInput.style.height = `${Math.min(promptInput.scrollHeight, 160)}px`;
+}
+
+function resetChat() {
+  if (busy) {
+    showToast("Wait for the current build to finish.");
+    return;
+  }
+  stopPolling();
+  chatFeed.innerHTML = WELCOME_HTML;
+  chatFeed.scrollTop = 0;
+  promptInput.value = "";
+  updateCharCount();
+  autoGrow();
+  promptInput.focus();
 }
 
 composer.addEventListener("submit", (event) => {
@@ -511,7 +551,7 @@ promptInput.addEventListener("keydown", (event) => {
   }
 });
 
-suggestions.addEventListener("click", (event) => {
+chatFeed.addEventListener("click", (event) => {
   const chip = event.target.closest(".chip");
   if (!chip) return;
   promptInput.value = chip.dataset.prompt;
@@ -520,44 +560,10 @@ suggestions.addEventListener("click", (event) => {
   promptInput.focus();
 });
 
-fileChips.addEventListener("click", (event) => {
-  const chip = event.target.closest(".file-chip");
-  if (chip) openFile(chip.dataset.file);
-});
-
-[tabCode, tabSplit, tabPreview].forEach((tab) => {
-  tab.addEventListener("click", () => setView(tab.dataset.view));
-});
-
-refreshBtn.addEventListener("click", async () => {
-  await loadFiles(true);
-  reloadPreview();
-  showToast("Refreshed.");
-});
-
-copyBtn.addEventListener("click", async () => {
-  if (!selectedFile) return;
-  try {
-    await navigator.clipboard.writeText(codeView.textContent);
-    showToast("Copied to clipboard.");
-  } catch {
-    showToast("Copy failed.");
-  }
-});
-
-downloadFileBtn.addEventListener("click", downloadFile);
-downloadZipBtn.addEventListener("click", downloadZip);
+newChatBtn.addEventListener("click", resetChat);
 
 /* ---------- Init ---------- */
 
-(function init() {
-  let savedView = "split";
-  try {
-    savedView = localStorage.getItem("codecraft_view") || "split";
-  } catch {
-    // ignore
-  }
-  setView(window.innerWidth <= 1000 ? "preview" : savedView);
-  loadFiles(true);
-  reloadPreview();
-})();
+chatFeed.innerHTML = WELCOME_HTML;
+updateCharCount();
+promptInput.focus();
